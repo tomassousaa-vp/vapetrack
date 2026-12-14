@@ -1,5 +1,5 @@
 // VapeTrack Service Worker — offline support + auto-update
-const VERSION = 'vapetrack-v78-precos-sabores';
+const VERSION = 'vapetrack-v79-aviso-venda-repetida';
 const CACHE = `vt-cache-${VERSION}`;
 const ASSETS = [
   '/',
