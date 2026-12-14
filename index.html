@@ -2203,7 +2203,7 @@ function createSbClient() {
 }
 
 // App version — keep in sync with sw.js VERSION (used in account sheet for verification)
-const APP_VERSION = 'v78';
+const APP_VERSION = 'v79';
 
 let currentUser = null;
 let dataReady = false;
@@ -4299,6 +4299,32 @@ function refreshCustomersDatalist() {
   dl.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">`).join('');
 }
 
+// Procura uma venda JÁ REGISTADA igual à que vai ser guardada: mesmo cliente, mesmos
+// sabores e quantidades, mesmo valor total e data a menos de `days` dias. Serve só
+// para avisar antes de gravar uma repetição. Sem cliente, não compara (vendas
+// anónimas iguais são normais).
+function findSimilarSale(items, customer, price, date, days = 7) {
+  const name = (customer || '').trim().toLowerCase();
+  if (!name) return null;
+  const sig = list => {
+    const m = {};
+    (list || []).forEach(i => {
+      const k = (i.flavor || '').trim().toLowerCase() + '|' + (i.model || '').trim().toLowerCase();
+      m[k] = (m[k] || 0) + (parseInt(i.units) || 0);
+    });
+    return Object.keys(m).filter(k => m[k] > 0).sort().map(k => k + '=' + m[k]).join(';');
+  };
+  const day = d => Date.parse((d || '') + 'T00:00:00Z');
+  const wanted = sig(items);
+  if (!wanted) return null;
+  return getSales().find(sale =>
+    (sale.customer || '').trim().toLowerCase() === name &&
+    Math.abs((parseFloat(sale.totalPrice) || 0) - price) < 0.005 &&
+    Math.abs(day(sale.date) - day(date)) <= days * 86400000 &&
+    sig(sale.items) === wanted
+  ) || null;
+}
+
 async function handleSaleSubmit(e) {
   e.preventDefault();
   try {
@@ -4325,6 +4351,18 @@ async function handleSaleSubmit(e) {
     }
     if (items.length && salePayments.length) {
       items[0] = { ...items[0], payments: salePayments };
+    }
+
+    // Aviso de venda repetida (só vendas novas): mesmo cliente, vapes e valor nos últimos 7 dias.
+    if (!document.getElementById('sale-id').value) {
+      const igual = findSimilarSale(items, customer, price, date, 7);
+      if (igual) {
+        const lista = (igual.items || []).map(i => `${i.units} ${i.flavor}`).join(', ');
+        const vapes = (igual.items || []).reduce((a, i) => a + (parseInt(i.units) || 0), 0);
+        if (!confirm(`Já registaste uma venda igual: ${igual.customer}, ${vapes} vape(s) (${lista}), ${fmt(igual.totalPrice)}, em ${fmtDate(igual.date)}.\n\nRegistar mesmo assim?`)) {
+          return; // utilizador cancelou: nada é gravado
+        }
+      }
     }
 
     // If customer name is new (not in master list), confirm + create
